@@ -1,0 +1,336 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [0, 0],
+      "id": "71586c1e-f89e-457c-ba81-7b0c463bb1ef",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://www.hankyung.com/feed/it",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [224, 0],
+      "id": "e5834045-4268-4ba2-8263-83b8b3df4e97",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "68aababa-12bc-4864-933e-48388e7b5429",
+              "leftValue": "={{ $json.found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [752, 0],
+      "id": "0e07dda7-9267-4375-a143-be70126ce378",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "body",
+              "cssSelector": "#articletxt"
+            }
+          ]
+        },
+        "options": {
+          "trimValues": true,
+          "cleanUpText": true
+        }
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.3,
+      "position": [1216, -16],
+      "id": "55eee70a-2bb1-4ed1-8800-5c8f1e517ff8",
+      "name": "HTML"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "databasePage",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "43247a64-dfe5-80ea-8030-000b0e5f31b9",
+          "mode": "list",
+          "cachedResultName": "뉴스",
+          "cachedResultUrl": "https://app.notion.com/p/43247a64dfe580ef93cfe48b9f9598cd"
+        },
+        "title": "={{ $('AI 기사 필터').item.json.title }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "요약|rich_text",
+              "textContent": "={{ $json.content.parts.at(-1).text.replace(/^요약내용\\s*/, '').trim() }}"
+            },
+            {
+              "key": "원문링크|url",
+              "urlValue": "={{ $('AI 기사 필터').item.json.link }}"
+            },
+            {
+              "key": "발행일|date",
+              "date": "={{ $('AI 기사 필터').item.json.pubDate }}",
+              "timezone": "Asia/Seoul"
+            },
+            {
+              "key": "GUID|rich_text",
+              "textContent": "={{ $('AI 기사 필터').first().json.articleId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [1776, -16],
+      "id": "9c4f7c51-87bf-4eea-a7dc-65aa331be301",
+      "name": "Create a database page",
+      "retryOnFail": true,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "notionOAuth2Api": {
+          "id": "dNJ3tqcXtnRyTdvr",
+          "name": "Notion account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=제목: {{ $('AI 기사 필터').item.json.title }}\n\n본문:\n{{ ($json.body || '본문 없음').slice(0, 3000) }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "systemMessage": "너는 IT 뉴스 요약가다. 반드시 한국어로 3줄 이내로 요약한다. 각 줄은 \"- \"로 시작한다. 인사말, 서론, 결론은 쓰지 않는다. 기사에 없는 내용은 추측하지 않는다."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [1472, -16],
+      "id": "3daa5de3-d4b9-4a9f-b29d-5bc37703ea92",
+      "name": "Message a model",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const INCLUDE = [/AI/, /인공지능/, /생성형/, /LLM/i, /GPT/i, /OpenAI/i,\n  /제미나이|Gemini/i, /클로드|Claude/i, /에이전트/, /딥러닝|머신러닝/, /엔비디아|NVIDIA/i, /GPU/];\nconst EXCLUDE = [/\\[속보\\]/, /\\[영상\\]/, /\\[포토\\]/, /인사\\]/, /부고/];\nconst MAX_AGE_HOURS = 24;\n\nconst store = $getWorkflowStaticData('global');\nconst seen = new Set(store.seenLinks || []);\nconst now = Date.now();\nconst items = $input.all().map(i => i.json);\n\nconst candidates = items\n  .filter(a => a.title && a.link && !seen.has(a.link))\n  .filter(a => !EXCLUDE.some(re => re.test(a.title)))\n  .filter(a => now - new Date(a.pubDate).getTime() <= MAX_AGE_HOURS * 3600 * 1000)\n  .map(a => ({ ...a, score: INCLUDE.filter(re => re.test(a.title)).length }))\n  .filter(a => a.score > 0)\n  .sort((x, y) => y.score - x.score || new Date(y.pubDate) - new Date(x.pubDate));\n\nif (candidates.length === 0) {\n  return [{ json: { found: false, checked: items.length } }];\n}\nconst p = candidates[0];\nreturn [{ json: {\n  found: true,\n  title: p.title,\n  link: p.link,\n  articleId: p.link.split('/').pop(),\n  pubDate: new Date(p.pubDate).toISOString(),\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [448, 0],
+      "id": "76d2f736-dd4f-487b-a882-f0350443210b",
+      "name": "AI 기사 필터"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1040, 160],
+      "id": "97420cd7-32ed-4897-8ec6-bea3047b1f48",
+      "name": "새 기사 없음"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.link }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [1024, -16],
+      "id": "8a7e9ff0-4d0a-4da7-a89e-cde23c8d2d10",
+      "name": "원문 가져오기",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const store = $getWorkflowStaticData('global');\nconst link = $('AI 기사 필터').first().json.link;\nstore.seenLinks = [...(store.seenLinks || []), link].slice(-300);\nreturn [{ json: { saved: link, seenCount: store.seenLinks.length } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1968, -16],
+      "id": "c0cb3077-2ed2-49b2-a322-0a06ec7433c8",
+      "name": "중복 기록"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "AI 기사 필터",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "원문 가져오기",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "새 기사 없음",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a database page": {
+      "main": [
+        [
+          {
+            "node": "중복 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Create a database page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 기사 필터": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "원문 가져오기": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "10b33e69-b4a0-4fab-9ad0-c0e4f5a2a692",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "866529724a63828b0da3a2146d14a583dbd022d0757e1483787fa075160a2f8a"
+  },
+  "nodeGroups": [],
+  "id": "B4f8BUPCK5DVxhLM",
+  "tags": []
+}
